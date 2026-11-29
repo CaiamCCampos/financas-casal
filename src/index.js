@@ -419,7 +419,17 @@ async function api(req, env, url) {
 
   // ----- Atalho do iPhone (menu Compartilhar) -----
   if (pathname === '/api/atalho' && metodo === 'POST') {
-    const form = await req.formData().catch(() => null);
+    // aceita Formulário (multipart) ou JSON — o Atalho do iPhone pode mandar dos dois jeitos
+    let form = null;
+    if ((req.headers.get('content-type') || '').includes('json')) {
+      const obj = await req.json().catch(() => null);
+      if (obj && typeof obj === 'object') {
+        form = new FormData();
+        for (const [k, v] of Object.entries(obj)) if (v !== null && v !== undefined) form.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+      }
+    } else {
+      form = await req.formData().catch(() => null);
+    }
     if (!form) await registrarAtalho(env, '', null, `corpo não é Formulário (${req.headers.get('content-type') || 'sem tipo'})`);
     const texto = form ? await receberDoAtalho(env, form) : '⚠️ O atalho precisa enviar como Formulário.';
     // sempre 200 com texto: o Atalho mostra isso como notificação
