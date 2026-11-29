@@ -28,9 +28,13 @@ async function jaLancado(env, l) {
 }
 
 export async function receberDoAtalho(env, form) {
-  const quem = String(form.get('quem') || '').trim();
-  if (!pessoas(env).includes(quem)) {
-    return `⚠️ No atalho, o campo "quem" precisa ser ${pessoas(env).join(' ou ')}.`;
+  // aceita "milena", "Milena ", "MILENA"...
+  const digitado = String(form.get('quem') || '').trim();
+  const quem = pessoas(env).find((p) => p.toLowerCase() === digitado.toLowerCase()) || '';
+  if (!quem) {
+    const aviso = `⚠️ No atalho, o campo "quem" precisa ser ${pessoas(env).join(' ou ')} (veio "${digitado}").`;
+    await registrar(env, digitado, form, aviso);
+    return aviso;
   }
   // automação "Transação" da Carteira (Apple Pay): vem valor + estabelecimento + cartão
   if (form.get('valor') !== null && form.get('valor') !== undefined) return receberApplePay(env, form, quem);
@@ -197,4 +201,18 @@ async function receberApplePay(env, form, quem) {
     console.error('aviso telegram', e);
   }
   return msg;
+}
+
+/** Registra no log de notificações uma chamada do atalho que falhou antes de ser processada. */
+export async function registrar(env, quem, form, resultado) {
+  try {
+    const texto = form
+      ? [...form.keys()].map((k) => `${k}=${String(form.get(k) || '').slice(0, 60)}`).join(' | ').slice(0, 600)
+      : '(sem formulário)';
+    await env.DB.prepare('INSERT INTO notificacoes_log (quem, app, texto, resultado) VALUES (?1, ?2, ?3, ?4)')
+      .bind(String(quem || '').slice(0, 40), form ? String(form.get('app') || '').slice(0, 40) : '', texto, resultado.slice(0, 300))
+      .run();
+  } catch (e) {
+    console.error('registrar', e);
+  }
 }

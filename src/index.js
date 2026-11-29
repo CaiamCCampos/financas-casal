@@ -3,7 +3,7 @@ import { extrair } from './ia.js';
 import { ErroHttp, erro, pinConfere } from './erros.js';
 import { paraCentavos, textoCurto, prepararLancamento, salvarLancamentos } from './lancamentos.js';
 import { webhook as telegramWebhook, conectar as telegramConectar, status as telegramStatus } from './telegram.js';
-import { receberDoAtalho } from './atalho.js';
+import { receberDoAtalho, registrar as registrarAtalho } from './atalho.js';
 import { marcarContasFixas, separarContasFixas } from './fixas.js';
 import { listarBoletos, resumoAbertos, criarBoleto, editarBoleto, ignorarBoleto, pagarBoleto, reabrirBoleto } from './boletos.js';
 import { planilhaDoMes, planilhaCompleta, relatorioPessoa } from './planilha.js';
@@ -420,6 +420,7 @@ async function api(req, env, url) {
   // ----- Atalho do iPhone (menu Compartilhar) -----
   if (pathname === '/api/atalho' && metodo === 'POST') {
     const form = await req.formData().catch(() => null);
+    if (!form) await registrarAtalho(env, '', null, `corpo não é Formulário (${req.headers.get('content-type') || 'sem tipo'})`);
     const texto = form ? await receberDoAtalho(env, form) : '⚠️ O atalho precisa enviar como Formulário.';
     // sempre 200 com texto: o Atalho mostra isso como notificação
     return new Response(texto, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });

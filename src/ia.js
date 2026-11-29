@@ -153,8 +153,15 @@ async function viaWorkersAI(env, { texto, imagem, pdf }, quem) {
   return lerJSON(r?.response ?? r?.choices?.[0]?.message?.content ?? r);
 }
 
-function chamarIA(env, pedido, quem) {
-  return env.ANTHROPIC_API_KEY ? viaClaude(env, pedido, quem) : viaWorkersAI(env, pedido, quem);
+async function chamarIA(env, pedido, quem) {
+  const chamar = () => (env.ANTHROPIC_API_KEY ? viaClaude(env, pedido, quem) : viaWorkersAI(env, pedido, quem));
+  try {
+    return await chamar();
+  } catch (e) {
+    // resposta ilegível ou instabilidade: tenta mais uma vez antes de desistir
+    if (e instanceof ErroIA && (e.status === 502 || e.status >= 500)) return chamar();
+    throw e;
+  }
 }
 
 async function transcrever(env, arquivo) {
