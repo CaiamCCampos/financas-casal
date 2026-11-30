@@ -225,7 +225,9 @@ export function resumirCartoes(L, C) {
       fatura_quem: faturas[0]?.quem || '',
       // valor do banco escolhido para esta fatura? então a parte não lançada compra a compra entra no total
       usar_banco: Boolean(c._usarBanco),
-      nao_detalhado: fatura === null || !c._usarBanco ? 0 : Math.max(0, fatura - base),
+      // "por compra" soma só as compras do mês: fatura e diferença do banco ficam no modo "por pagamento"
+      nao_detalhado: 0,
+      diferenca_banco: fatura === null ? 0 : fatura - base,
       // compras lançadas passaram da fatura: alguma pode estar no período errado
       excesso: fatura === null ? 0 : Math.max(0, base - fatura),
       por_categoria: Object.entries(porCat)
