@@ -68,13 +68,13 @@ async function jaEntrou(env, tipo, valor, data) {
 }
 
 /** Categoria da última compra com a mesma descrição (se você corrigiu no app, as próximas seguem). */
-async function categoriaAnterior(env, descricao) {
+async function categoriaAnterior(env, descricao, tipo = 'gasto') {
   const chave = normal(descricao).replace(/[^a-z0-9]+/g, ' ').trim();
   if (!chave) return null;
   const { results } = await env.DB.prepare(
-    `SELECT descricao, categoria FROM lancamentos WHERE tipo='gasto' AND categoria <> ?1 ORDER BY id DESC LIMIT 300`
+    `SELECT descricao, categoria FROM lancamentos WHERE tipo=?2 AND categoria <> ?1 ORDER BY id DESC LIMIT 300`
   )
-    .bind(CAT_CARTAO)
+    .bind(CAT_CARTAO, tipo)
     .all();
   const igual = results.find((r) => normal(r.descricao).replace(/[^a-z0-9]+/g, ' ').trim() === chave);
   return igual?.categoria || null;
@@ -220,7 +220,8 @@ async function processar(env, form, quem, ctx) {
         continue;
       }
     }
-    const cat = i.tipo === 'gasto' ? await categoriaAnterior(env, i.descricao) : null;
+    // mesma descrição de antes = mesma categoria (se você corrigiu no app, as próximas seguem)
+    const cat = await categoriaAnterior(env, i.descricao, i.tipo);
     salvar.push({ ...i, categoria: cat || i.categoria, quem: i.quem || quem, origem: 'notificacao' });
   }
   if (!salvar.length) {

@@ -185,7 +185,7 @@ async function resumo(env, mes) {
   };
 }
 
-async function api(req, env, url) {
+async function api(req, env, url, ctx) {
   const { pathname, searchParams } = url;
   const metodo = req.method;
   const db = env.DB;
@@ -470,7 +470,7 @@ async function api(req, env, url) {
       form = await req.formData().catch(() => null);
     }
     if (!form) await registrarAtalho(env, '', null, `corpo não é Formulário (${req.headers.get('content-type') || 'sem tipo'})`);
-    const texto = form ? await receberDoAtalho(env, form) : '⚠️ O atalho precisa enviar como Formulário.';
+    const texto = form ? await receberDoAtalho(env, form, ctx) : '⚠️ O atalho precisa enviar como Formulário.';
     // sempre 200 com texto: o Atalho mostra isso como notificação
     return new Response(texto, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
   }
@@ -534,7 +534,7 @@ export default {
     if (url.pathname === '/compartilhar') return Response.redirect(new URL('/', url), 303);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
-      return await api(req, env, url);
+      return await api(req, env, url, ctx);
     } catch (e) {
       if (e instanceof ErroHttp) return json({ erro: e.message }, e.status);
       console.error(e);

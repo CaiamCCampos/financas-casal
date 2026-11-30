@@ -27,7 +27,7 @@ async function jaLancado(env, l) {
   return Boolean(r);
 }
 
-export async function receberDoAtalho(env, form) {
+export async function receberDoAtalho(env, form, ctx) {
   // aceita "milena", "Milena ", "MILENA"...
   const digitado = String(form.get('quem') || '').trim();
   const quem = pessoas(env).find((p) => p.toLowerCase() === digitado.toLowerCase()) || '';
@@ -39,7 +39,15 @@ export async function receberDoAtalho(env, form) {
   // automação "Transação" da Carteira (Apple Pay): vem valor + estabelecimento + cartão
   if (form.get('valor') !== null && form.get('valor') !== undefined) return receberApplePay(env, form, quem);
   // automação de notificação do banco: vem titulo/corpo/app
-  if (form.get('titulo') !== null || form.get('corpo') !== null || form.get('app') !== null) return receberNotificacao(env, form, quem);
+  if (form.get('titulo') !== null || form.get('corpo') !== null || form.get('app') !== null) {
+    // responde na hora e lê em segundo plano: a automação do iPhone termina em menos de 1 s,
+    // então duas notificações seguidas não estouram o tempo. O resultado vai pelo Telegram.
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(receberNotificacao(env, form, quem).catch((e) => console.error('notificacao bg', e)));
+      return '✓ Recebido';
+    }
+    return receberNotificacao(env, form, quem);
+  }
   const arquivo = form.get('arquivo');
   const texto = String(form.get('texto') || '').trim();
   const entrada = new FormData();
