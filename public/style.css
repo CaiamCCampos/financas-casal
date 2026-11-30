@@ -462,3 +462,24 @@ dialog h3 { margin: 0 0 4px; }
 .g-faturas .info .selo { margin: 3px 0 0; }
 
 .g-cart-tit { margin-top: 16px; margin-bottom: 8px; }
+
+/* conferência de faturas */
+.conf-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.conf-nav { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; gap: 6px; background: var(--fundo); border-radius: 12px; padding: 8px; text-align: center; }
+.conf-nav button { border: 0; background: var(--cartao); color: var(--texto); border-radius: 10px; height: 36px; font-size: 1.3rem; cursor: pointer; }
+.conf-nav button:disabled { opacity: .3; }
+.conf-nav strong { display: block; font-size: .95rem; }
+.conf-nav small { color: var(--suave); font-size: .75rem; }
+.conf-comp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.conf-box { background: var(--fundo); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.conf-box span { display: block; color: var(--suave); font-size: .78rem; }
+.conf-box b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.conf-box small { color: var(--suave); font-size: .72rem; }
+.conf-dif { margin: 0; font-size: .85rem; color: var(--suave); padding: 8px 10px; border-radius: 10px; background: var(--fundo); }
+.conf-dif.ok { color: var(--receita); }
+.conf-dif.ruim { color: var(--gasto); }
+.conf-dif.atencao { color: #d28e05; }
+.conf-acoes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.conf-acoes .btn { font-size: .85rem; padding: 10px 6px; margin: 0; }
+.conf-nova { display: grid; gap: 8px; background: var(--fundo); border-radius: 12px; padding: 10px; }
+.dlg-alto form { max-height: 85vh; overflow: auto; }

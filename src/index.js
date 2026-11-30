@@ -4,6 +4,7 @@ import { ErroHttp, erro, pinConfere } from './erros.js';
 import { paraCentavos, textoCurto, prepararLancamento, salvarLancamentos } from './lancamentos.js';
 import { webhook as telegramWebhook, conectar as telegramConectar, status as telegramStatus } from './telegram.js';
 import { resumirPagamento } from './pagamento.js';
+import { faturasDoCartao, informarFatura } from './conferencia.js';
 import { receberDoAtalho, registrar as registrarAtalho } from './atalho.js';
 import { marcarContasFixas, separarContasFixas } from './fixas.js';
 import { listarBoletos, resumoAbertos, criarBoleto, editarBoleto, ignorarBoleto, pagarBoleto, reabrirBoleto } from './boletos.js';
@@ -330,6 +331,12 @@ async function api(req, env, url) {
   }
 
   // ----- cartões -----
+  const mf = pathname.match(/^\/api\/cartoes\/(\d+)\/faturas(?:\/(\d{4}-\d{2}))?$/);
+  if (mf && !mf[2] && metodo === 'GET') return json(await faturasDoCartao(env, Number(mf[1])));
+  if (mf && mf[2] && metodo === 'PUT') {
+    return json(await informarFatura(env, Number(mf[1]), mf[2], await req.json().catch(() => erro(400, 'JSON inválido'))));
+  }
+
   if (pathname === '/api/cartoes' && metodo === 'GET') {
     const mes = mesValido(searchParams.get('mes'));
     const { L, F, C, cats } = await carregarMes(env, mes);

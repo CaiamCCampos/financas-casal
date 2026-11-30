@@ -481,7 +481,7 @@ for (const sel of ['#extrato', '#ultimos']) {
   });
 }
 
-function editarLanc(l) {
+function editarLanc(l, aoFechar) {
   if (!l) return;
   const dlg = $('#dlg-lanc');
   const form = $('#form-lanc');
@@ -506,6 +506,7 @@ function editarLanc(l) {
         aviso('Excluído');
       } else return;
       recarregar();
+      aoFechar?.();
     } catch (err) {
       aviso(err.message);
     }
@@ -1015,7 +1016,166 @@ $('#cartoes').addEventListener('click', async (e) => {
     }
     return;
   }
-  editarCartao(c);
+  abrirConferencia(c.id).catch((err) => aviso(err.message));
+});
+
+// ---------- conferência de faturas (sistema × banco) ----------
+let conf = null;
+let confIdx = 0;
+
+async function abrirConferencia(id, manterIdx) {
+  const r = await api(`/api/cartoes/${id}/faturas`);
+  const antes = conf && conf.cartao.id === id && manterIdx ? confIdx : null;
+  conf = r;
+  confIdx = antes ?? r.atual;
+  $('#conf-titulo').textContent = r.cartao.nome;
+  renderConferencia();
+  if (!$('#dlg-conf').open) $('#dlg-conf').showModal();
+}
+
+function renderConferencia() {
+  const f = conf.faturas[confIdx];
+  $('#conf-ant').disabled = confIdx <= 0;
+  $('#conf-prox').disabled = confIdx >= conf.faturas.length - 1;
+  $('#conf-nova').hidden = true;
+  if (!f) {
+    $('#conf-fatura').textContent = 'Sem faturas ainda';
+    $('#conf-datas').textContent = '';
+    return;
+  }
+  const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const ate = new Date(Date.parse(`${f.fim}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  $('#conf-fatura').textContent = `Fatura de ${nomeMes(f.mes).toLowerCase()}`;
+  $('#conf-datas').textContent = [
+    `compras de ${dm(f.inicio)} a ${dm(ate)}`,
+    f.aberta ? `fecha ${dm(f.fecha)}` : 'fechada',
+    f.vence ? `vence ${dm(f.vence)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  $('#conf-sistema').textContent = reais(f.sistema);
+  $('#conf-sistema-sub').textContent = `${f.qtd} compra${f.qtd === 1 ? '' : 's'} lançada${f.qtd === 1 ? '' : 's'}`;
+  if (f.banco) {
+    $('#conf-banco').textContent = reais(f.banco.valor);
+    $('#conf-banco-sub').textContent = `${f.banco.fonte}${f.banco.pago ? ' · paga' : ''}`;
+  } else {
+    $('#conf-banco').textContent = '—';
+    $('#conf-banco-sub').textContent = f.aberta ? 'fatura ainda aberta' : 'não chegou · vale o do sistema';
+  }
+  const dif = $('#conf-dif');
+  if (!f.banco) {
+    dif.className = 'conf-dif';
+    dif.textContent = f.aberta
+      ? 'Enquanto a fatura não fecha, vale o que o sistema somou.'
+      : 'Sem o valor do banco, o sistema considera só as compras lançadas.';
+  } else if (f.diferenca === 0) {
+    dif.className = 'conf-dif ok';
+    dif.textContent = '✓ Bate certinho com o banco.';
+  } else if (f.diferenca > 0) {
+    dif.className = 'conf-dif ruim';
+    dif.textContent = `Faltam ${reais(f.diferenca)} no sistema: alguma compra não foi lançada. ` + (f.banco.confirmar ? 'Use o valor do boleto para a diferença entrar nos totais, ou lance as compras que faltaram.' : 'A diferença já entra nos totais como "cartão não detalhado"; lance as compras que faltaram para saber onde foi.');
+  } else {
+    dif.className = 'conf-dif atencao';
+    dif.textContent = `O sistema tem ${reais(-f.diferenca)} a mais que o banco: confira se alguma compra está repetida, no cartão errado ou caiu na fatura seguinte.`;
+  }
+  $('#conf-confirmar').hidden = !(f.banco && f.banco.confirmar);
+  $('#conf-informar').textContent = f.banco && !f.banco.confirmar ? 'Corrigir valor do banco' : 'Informar valor do banco';
+  $('#conf-compras').innerHTML = f.compras.length
+    ? f.compras
+        .map(
+          (l) => `<li class="clicavel" data-l="${l.id}"><div class="info"><strong>${esc(l.descricao || l.categoria)}</strong>
+          <small>${esc([dataBR(l.data), l.categoria, l.quem].filter(Boolean).join(' · '))}</small></div>
+          <span class="valor">${reais(l.valor)}</span></li>`
+        )
+        .join('')
+    : '<li class="g-vazio">Nenhuma compra lançada neste período.</li>';
+}
+
+$('#conf-ant').addEventListener('click', () => {
+  confIdx = Math.max(0, confIdx - 1);
+  renderConferencia();
+});
+$('#conf-prox').addEventListener('click', () => {
+  confIdx = Math.min(conf.faturas.length - 1, confIdx + 1);
+  renderConferencia();
+});
+$('#conf-editar').addEventListener('click', () => {
+  $('#dlg-conf').close();
+  editarCartao(cartoes.find((x) => x.id === conf.cartao.id) || conf.cartao);
+});
+
+async function salvarValorBanco(valor) {
+  const f = conf.faturas[confIdx];
+  await api(`/api/cartoes/${conf.cartao.id}/faturas/${f.mes}`, { metodo: 'PUT', corpo: { valor, quem: estado.quem } });
+  aviso('Fatura do banco salva ✔');
+  await abrirConferencia(conf.cartao.id, true);
+  recarregar();
+}
+
+$('#conf-informar').addEventListener('click', async () => {
+  const f = conf.faturas[confIdx];
+  const atual = f.banco ? paraCampo(f.banco.valor) : '';
+  const v = prompt(`Quanto veio a fatura de ${nomeMes(f.mes).toLowerCase()} no app do banco? (deixe vazio para apagar)`, atual);
+  if (v === null) return;
+  try {
+    await salvarValorBanco(v.trim() || '0');
+  } catch (err) {
+    aviso(err.message);
+  }
+});
+$('#conf-confirmar').addEventListener('click', async () => {
+  try {
+    await salvarValorBanco(conf.faturas[confIdx].banco.valor / 100);
+  } catch (err) {
+    aviso(err.message);
+  }
+});
+
+$('#conf-add').addEventListener('click', () => {
+  const f = conf.faturas[confIdx];
+  const box = $('#conf-nova');
+  const form = $('#form-conf');
+  box.hidden = false;
+  form.descricao.value = '';
+  form.valor.value = f.banco && f.diferenca > 0 ? paraCampo(f.diferenca) : '';
+  const ate = new Date(Date.parse(`${f.fim}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
+  form.data.min = f.inicio;
+  form.data.max = ate;
+  form.data.value = hojeIso() < ate ? (hojeIso() >= f.inicio ? hojeIso() : f.inicio) : ate;
+  opcoes(form.categoria, estado.config.categorias, 'Outros');
+  form.descricao.focus();
+});
+$('#conf-nova-cancelar').addEventListener('click', () => ($('#conf-nova').hidden = true));
+$('#conf-nova-salvar').addEventListener('click', async () => {
+  const form = $('#form-conf');
+  try {
+    await api('/api/lancamentos', {
+      metodo: 'POST',
+      corpo: {
+        tipo: 'gasto',
+        descricao: form.descricao.value,
+        valor: form.valor.value,
+        data: form.data.value,
+        categoria: form.categoria.value,
+        pagamento: 'Crédito',
+        cartao_id: conf.cartao.id,
+        quem: estado.quem,
+        origem: 'manual',
+      },
+    });
+    aviso('Compra lançada ✔');
+    await abrirConferencia(conf.cartao.id, true);
+    recarregar();
+  } catch (err) {
+    aviso(err.message);
+  }
+});
+
+$('#conf-compras').addEventListener('click', (e) => {
+  const li = e.target.closest('[data-l]');
+  if (!li) return;
+  const l = conf.faturas[confIdx].compras.find((x) => x.id === Number(li.dataset.l));
+  editarLanc(l, () => abrirConferencia(conf.cartao.id, true).catch(() => {}));
 });
 
 $('#btn-novo-cartao').addEventListener('click', () => editarCartao(null));

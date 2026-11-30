@@ -185,7 +185,7 @@
         </div>
 
         <div class="sub-painel" id="painel-cartoes" hidden>
-          <p class="dica">Compras do mês em cada cartão e a fatura que cobre essas compras. As compras já somam; da fatura só entra o que não foi lançado.</p>
+          <p class="dica">Toque num cartão para conferir as faturas: o que o sistema somou × o que o banco cobrou.</p>
           <ul class="lista" id="cartoes"></ul>
           <button class="btn" id="btn-novo-cartao" type="button">+ Novo cartão</button>
         </div>
@@ -306,6 +306,46 @@
       </div>
       <p class="dica">Renomear muda também os lançamentos antigos. Remover tira da lista, mas o histórico continua nos relatórios.</p>
       <div class="acoes"><button class="btn" value="ok" type="submit">Fechar</button></div>
+    </form>
+  </dialog>
+
+  <!-- Conferência das faturas de um cartão -->
+  <dialog id="dlg-conf" class="dlg-alto">
+    <form method="dialog" id="form-conf">
+      <div class="conf-topo">
+        <h3 id="conf-titulo">Cartão</h3>
+        <button type="button" class="btn-mini" id="conf-editar">⚙︎ Cartão</button>
+      </div>
+      <div class="conf-nav">
+        <button type="button" id="conf-ant" aria-label="Fatura anterior">‹</button>
+        <div><strong id="conf-fatura"></strong><small id="conf-datas"></small></div>
+        <button type="button" id="conf-prox" aria-label="Próxima fatura">›</button>
+      </div>
+      <div class="conf-comp">
+        <div class="conf-box"><span>Sistema</span><b id="conf-sistema"></b><small id="conf-sistema-sub"></small></div>
+        <div class="conf-box"><span>Banco</span><b id="conf-banco"></b><small id="conf-banco-sub"></small></div>
+      </div>
+      <p class="conf-dif" id="conf-dif"></p>
+      <div class="conf-acoes">
+        <button type="button" class="btn" id="conf-informar">Informar valor do banco</button>
+        <button type="button" class="btn" id="conf-confirmar" hidden>Usar valor do boleto</button>
+        <button type="button" class="btn" id="conf-add">+ Compra que faltou</button>
+      </div>
+      <div class="conf-nova" id="conf-nova" hidden>
+        <label>Descrição <input name="descricao" maxlength="80" placeholder="Ex.: Mercado, Posto"></label>
+        <div class="duas">
+          <label>Valor (R$) <input name="valor" inputmode="decimal" placeholder="0,00"></label>
+          <label>Data <input name="data" type="date"></label>
+        </div>
+        <label>Categoria <select name="categoria"></select></label>
+        <div class="acoes">
+          <button type="button" class="btn" id="conf-nova-cancelar">Cancelar</button>
+          <button type="button" class="btn primario" id="conf-nova-salvar">Lançar compra</button>
+        </div>
+      </div>
+      <h4 class="sub-titulo">Compras lançadas no período</h4>
+      <ul class="lista mini" id="conf-compras"></ul>
+      <div class="acoes"><button class="btn primario" value="ok" type="submit">Fechar</button></div>
     </form>
   </dialog>
 
