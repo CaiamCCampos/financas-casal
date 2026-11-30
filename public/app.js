@@ -615,6 +615,19 @@ function desenharPainel(r, g) {
 
   G.colunasMeses($('#g-meses'), $('#g-meses-leg'), g.historico);
   G.faturas($('#g-cartoes'), g.cartoes);
+
+  // quais cartões mais usados: no modo pagamento, pelas faturas que vencem no mês; no modo compra, pelas compras do mês
+  const porCartao = {};
+  if (g.modo === 'pagamento') for (const f of g.faturas) porCartao[f.cartao] = (porCartao[f.cartao] || 0) + f.valor;
+  else for (const c of g.cartoes) if (c.compras) porCartao[c.nome] = (porCartao[c.nome] || 0) + c.compras;
+  const itensCartao = Object.entries(porCartao).map(([categoria, total]) => ({ categoria, total }));
+  $('#g-cart-sub').textContent = g.modo === 'pagamento' ? 'faturas que vencem no mês' : 'compras feitas no mês';
+  if (itensCartao.length) {
+    G.rosca($('#g-cart-rosca'), $('#g-cart-leg'), itensCartao, estado.config.cartoes.map((c) => c.nome));
+  } else {
+    $('#g-cart-rosca').innerHTML = '<p class="g-vazio">Nenhum uso de cartão neste mês.</p>';
+    $('#g-cart-leg').innerHTML = '';
+  }
   G.barrasH($('#g-lojas'), g.estabelecimentos, {
     rotulo: (x) => x.estabelecimento,
     sub: (x) => `${x.qtd}× · ${x.categoria}`,

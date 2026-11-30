@@ -460,3 +460,5 @@ dialog h3 { margin: 0 0 4px; }
 .selo.ok { color: var(--receita); border-color: currentColor; }
 .g-fat-cats { display: block; color: var(--suave); font-size: .72rem; margin-top: 2px; }
 .g-faturas .info .selo { margin: 3px 0 0; }
+
+.g-cart-tit { margin-top: 16px; margin-bottom: 8px; }
