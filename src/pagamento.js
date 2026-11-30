@@ -15,6 +15,7 @@ import {
   mesAnterior,
   proxMes,
   fixasDoMes,
+  escolhasFaturas,
 } from './calculo.js';
 
 export const CAT_CARTOES = 'Cartões';
@@ -49,6 +50,7 @@ export async function resumirPagamento(env, mes) {
   const bolFatura = boletos.results.filter((b) => b.tipo === 'fatura');
   const usados = new Set();
   const faturas = [];
+  const escolhas = await escolhasFaturas(db, [ant, mes]);
   for (const c of C) {
     const compras = c._compras || [];
     // fechamentos candidatos cuja fatura vence neste mês
@@ -68,16 +70,14 @@ export async function resumirPagamento(env, mes) {
         (b) => b.cartao_id === c.id && !usados.has(b.id) && (!vence || !b.vencimento || dif(b.vencimento, vence) <= 10)
       );
       if (bol) usados.add(bol.id);
-      let valor = previsto;
-      let situacao = 'prevista';
-      if (lanc.length) {
-        valor = somar(lanc);
-        situacao = lanc.every((l) => l.pago) ? 'paga' : 'a pagar';
-      } else if (bol) {
-        valor = bol.valor;
-        situacao = bol.status === 'pago' ? 'paga' : 'a pagar';
-      }
-      if (!valor) continue;
+      // valor do banco (se chegou): fatura informada/paga ou boleto da fatura
+      const banco = lanc.length ? somar(lanc) : bol ? bol.valor : null;
+      const paga = (lanc.length && lanc.every((l) => l.pago)) || bol?.status === 'pago';
+      // padrão: o que o sistema somou; o do banco só quando você escolhe "Banco" na conferência
+      const usarBanco = banco !== null && escolhas[`${c.id}|${f}`] === 'banco';
+      const valor = usarBanco ? banco : previsto;
+      const situacao = paga ? 'paga' : banco !== null ? 'a pagar' : 'prevista';
+      if (!valor && banco === null) continue;
       const porCat = {};
       for (const l of doPeriodo) porCat[l.categoria] = (porCat[l.categoria] || 0) + l.valor;
       faturas.push({
@@ -85,6 +85,9 @@ export async function resumirPagamento(env, mes) {
         cartao: c.nome,
         valor,
         situacao,
+        usar: usarBanco ? 'banco' : 'sistema',
+        banco,
+        mes_fatura: f,
         vence: bol?.vencimento || vence,
         compras: previsto,
         qtd: doPeriodo.length,
@@ -98,7 +101,10 @@ export async function resumirPagamento(env, mes) {
   for (const b of bolFatura) {
     if (usados.has(b.id)) continue;
     const c = C.find((x) => x.id === b.cartao_id);
-    faturas.push({ cartao_id: b.cartao_id, cartao: c?.nome || b.descricao, valor: b.valor, situacao: b.status === 'pago' ? 'paga' : 'a pagar', vence: b.vencimento, compras: 0, qtd: 0, por_categoria: [] });
+    // sem compras no período casado: só entra no total se a fatura daquele mês estiver em "Banco"
+    const fb = b.vencimento ? b.vencimento.slice(0, 7) : mes;
+    const usar = Object.entries(escolhas).some(([k, v]) => k.startsWith(`${b.cartao_id}|`) && v === 'banco') ? 'banco' : 'sistema';
+    faturas.push({ cartao_id: b.cartao_id, cartao: c?.nome || b.descricao, valor: usar === 'banco' ? b.valor : 0, banco: b.valor, usar, situacao: b.status === 'pago' ? 'paga' : 'a pagar', vence: b.vencimento, compras: 0, qtd: 0, por_categoria: [], mes_fatura: fb });
   }
   faturas.sort((a, b) => b.valor - a.valor);
 

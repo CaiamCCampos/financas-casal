@@ -483,3 +483,12 @@ dialog h3 { margin: 0 0 4px; }
 .conf-acoes .btn { font-size: .85rem; padding: 10px 6px; margin: 0; }
 .conf-nova { display: grid; gap: 8px; background: var(--fundo); border-radius: 12px; padding: 10px; }
 .dlg-alto form { max-height: 85vh; overflow: auto; }
+
+.conf-box { border: 2px solid transparent; transition: border-color .25s; }
+.conf-box.usado { border-color: var(--marca); }
+.conf-usar-rot { color: var(--suave); font-size: .78rem; margin: 2px 2px -4px; }
+#conf-usar.sem-banco label:last-child { opacity: .4; }
+.cart-linha .info small { display: block; }
+.cart-alerta { color: #d28e05; font-size: .75rem; white-space: nowrap; }
+.cart-ok { color: var(--receita); font-size: .75rem; white-space: nowrap; }
+.cart-aviso { color: #d28e05; }

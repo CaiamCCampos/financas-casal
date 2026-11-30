@@ -970,34 +970,39 @@ $('#variaveis').addEventListener('click', (e) => {
 
 let cartoes = [];
 
-function renderCartoes(r) {
-  const peso = (c) => (c.compras || 0) + (c.fatura || 0);
-  cartoes = [...r.cartoes].sort((a, b) => peso(b) - peso(a) || a.nome.localeCompare(b.nome));
-  $('#cartoes').innerHTML = cartoes
+function renderCartoes() {
+  carregarListaCartoes().catch((err) => aviso(err.message));
+}
+
+/** Lista limpa: uma linha por cartão com a fatura que vence no mês e o valor que está valendo. */
+async function carregarListaCartoes() {
+  const lista = await api(`/api/cartoes/faturas?mes=${estado.mes}`);
+  cartoes = lista;
+  const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
+  const peso = (c) => c.fatura?.valor || c.proxima?.sistema || 0;
+  $('#cartoes').innerHTML = [...lista]
+    .sort((a, b) => peso(b) - peso(a) || a.nome.localeCompare(b.nome))
     .map((c) => {
-      const temFatura = c.fatura !== null;
-      const cats = c.por_categoria.slice(0, 3).map((x) => `${x.categoria} ${reais(x.total)}`).join(' · ');
-      const dm = (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '');
-      const fecha = c.dia_fechamento || c.fechamento_calculado;
-      const linhaFatura = c.fatura_atual
-        ? `Fatura que vence ${dm(c.fatura_atual.vence) || '—'}: ${reais(c.fatura_atual.total)} em compras` +
-          (temFatura ? ` · veio ${reais(c.fatura)}${c.fatura_paga ? ' · paga' : ''}` : '') +
-          `\nPróxima (vence ${dm(c.fatura_proxima.vence) || '—'}): ${reais(c.fatura_proxima.total)} até agora` +
-          `\nFecha dia ${fecha}${c.dia_fechamento ? '' : ' (calculado)'}`
-        : temFatura
-          ? `Fatura destas compras: ${reais(c.fatura)}${c.fatura_paga ? ' · paga' : ''}`
-          : 'Fatura ainda não lançada · cadastre o vencimento para ver atual e próxima';
-      const ajuste = c.nao_detalhado
-        ? `<br><span>+ ${reais(c.nao_detalhado)} não detalhado entra no total</span>`
-        : c.excesso
-          ? `<br><span class="alerta-txt">Compras passam da fatura em ${reais(c.excesso)}: confira o mês</span>`
-          : '';
-      return `<li class="${temFatura && c.fatura_paga ? 'paga' : ''}" data-id="${c.id}">
-        <input type="checkbox" class="check" ${c.fatura_paga ? 'checked' : ''} ${temFatura ? '' : 'disabled'}
-          aria-label="Fatura paga">
-        <div class="info clicavel"><strong>${esc(c.nome)}</strong>
-          <small>${esc(linhaFatura).replace(/\n/g, '<br>')}${cats ? `<br>${esc(cats)}` : ''}${ajuste}</small></div>
-        <span class="valor">${c.compras ? reais(c.compras) : '<small>sem compras</small>'}<br><small>no mês</small></span></li>`;
+      const f = c.fatura;
+      let linha;
+      let valor;
+      let alerta = '';
+      if (f) {
+        valor = reais(f.valor);
+        linha = `${f.vence ? `vence ${dm(f.vence)}` : 'sem vencimento'} · ${f.usar === 'banco' ? 'valor do banco' : `sistema · ${f.qtd} compra${f.qtd === 1 ? '' : 's'}`}`;
+        if (f.banco && f.diferenca !== 0) {
+          alerta = f.usar === 'banco'
+            ? `<small class="cart-alerta">sistema ${reais(f.sistema)}</small>`
+            : `<small class="cart-alerta">banco ${reais(f.banco.valor)}</small>`;
+        } else if (f.banco) alerta = '<small class="cart-ok">✓ bate com o banco</small>';
+      } else {
+        valor = '<small>—</small>';
+        linha = c.proxima?.sistema ? `próxima: ${reais(c.proxima.sistema)} até agora` : 'sem fatura neste mês';
+      }
+      if (!c.tem_datas) linha += ' · <span class="cart-aviso">cadastre o vencimento</span>';
+      return `<li class="clicavel cart-linha" data-id="${c.id}">
+        <div class="info"><strong>${esc(c.nome)}</strong><small>${linha}</small></div>
+        <div class="acao-dir"><span class="valor">${valor}</span>${alerta}</div></li>`;
     })
     .join('');
 }
@@ -1005,18 +1010,7 @@ function renderCartoes(r) {
 $('#cartoes').addEventListener('click', async (e) => {
   const li = e.target.closest('li[data-id]');
   if (!li) return;
-  const c = cartoes.find((x) => x.id === Number(li.dataset.id));
-  if (e.target.matches('.check')) {
-    try {
-      await api(`/api/cartoes/${c.id}/pago`, { metodo: 'POST', corpo: { mes: estado.mes, pago: e.target.checked } });
-      li.classList.toggle('paga', e.target.checked);
-    } catch (err) {
-      e.target.checked = !e.target.checked;
-      aviso(err.message);
-    }
-    return;
-  }
-  abrirConferencia(c.id).catch((err) => aviso(err.message));
+  abrirConferencia(Number(li.dataset.id)).catch((err) => aviso(err.message));
 });
 
 // ---------- conferência de faturas (sistema × banco) ----------
@@ -1024,10 +1018,12 @@ let conf = null;
 let confIdx = 0;
 
 async function abrirConferencia(id, manterIdx) {
-  const r = await api(`/api/cartoes/${id}/faturas`);
+  const r = await api(`/api/cartoes/${id}/faturas?mes=${estado.mes}`);
   const antes = conf && conf.cartao.id === id && manterIdx ? confIdx : null;
   conf = r;
-  confIdx = antes ?? r.atual;
+  // abre na fatura que vence no mês que está na tela (ou na atual)
+  const doMes = r.faturas.findIndex((x) => (x.vence ? x.vence.startsWith(estado.mes) : false));
+  confIdx = antes ?? (doMes >= 0 ? doMes : r.atual);
   $('#conf-titulo').textContent = r.cartao.nome;
   renderConferencia();
   if (!$('#dlg-conf').open) $('#dlg-conf').showModal();
@@ -1073,13 +1069,21 @@ function renderConferencia() {
     dif.textContent = '✓ Bate certinho com o banco.';
   } else if (f.diferenca > 0) {
     dif.className = 'conf-dif ruim';
-    dif.textContent = `Faltam ${reais(f.diferenca)} no sistema: alguma compra não foi lançada. ` + (f.banco.confirmar ? 'Use o valor do boleto para a diferença entrar nos totais, ou lance as compras que faltaram.' : 'A diferença já entra nos totais como "cartão não detalhado"; lance as compras que faltaram para saber onde foi.');
+    dif.textContent =
+      f.usar === 'banco'
+        ? `Usando o valor do banco: os ${reais(f.diferenca)} que não foram lançados entram nos totais como "cartão não detalhado".`
+        : `Faltam ${reais(f.diferenca)} no sistema: alguma compra não foi lançada. Lance a compra que faltou ou escolha "Banco" para usar o valor da fatura.`;
   } else {
     dif.className = 'conf-dif atencao';
     dif.textContent = `O sistema tem ${reais(-f.diferenca)} a mais que o banco: confira se alguma compra está repetida, no cartão errado ou caiu na fatura seguinte.`;
   }
-  $('#conf-confirmar').hidden = !(f.banco && f.banco.confirmar);
-  $('#conf-informar').textContent = f.banco && !f.banco.confirmar ? 'Corrigir valor do banco' : 'Informar valor do banco';
+  $('#conf-informar').textContent = f.banco ? 'Corrigir valor do banco' : 'Informar valor do banco';
+  // qual valor entra nos totais
+  const usar = f.usar || 'sistema';
+  $(`#conf-usar input[value=${usar}]`).checked = true;
+  $('#conf-usar input[value=banco]').disabled = !f.banco;
+  $('#conf-usar').classList.toggle('sem-banco', !f.banco);
+  $$('.conf-box').forEach((b) => b.classList.toggle('usado', b.dataset.usar === usar));
   $('#conf-compras').innerHTML = f.compras.length
     ? f.compras
         .map(
@@ -1123,11 +1127,16 @@ $('#conf-informar').addEventListener('click', async () => {
     aviso(err.message);
   }
 });
-$('#conf-confirmar').addEventListener('click', async () => {
+$('#conf-usar').addEventListener('change', async (e) => {
+  const f = conf.faturas[confIdx];
   try {
-    await salvarValorBanco(conf.faturas[confIdx].banco.valor / 100);
+    await api(`/api/cartoes/${conf.cartao.id}/faturas/${f.mes}/usar`, { metodo: 'PUT', corpo: { usar: e.target.value, quem: estado.quem } });
+    aviso(e.target.value === 'banco' ? 'Usando o valor do banco ✔' : 'Usando o valor do sistema ✔');
+    await abrirConferencia(conf.cartao.id, true);
+    recarregar();
   } catch (err) {
     aviso(err.message);
+    renderConferencia();
   }
 });
 

@@ -5,7 +5,7 @@
 
 import { criarXlsx, S, serialData, coluna } from './xlsx.js';
 import { CAT_NAO_DETALHADO, PAGAMENTOS, pessoas, hoje } from './config.js';
-import { carregarMes, carregarCategorias, resumir, ehFatura, fixasDoMes, SQL_LANCAMENTOS, proxMes, formaDe } from './calculo.js';
+import { escolhasFaturas, carregarMes, carregarCategorias, resumir, ehFatura, fixasDoMes, SQL_LANCAMENTOS, proxMes, formaDe } from './calculo.js';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -282,9 +282,10 @@ export async function planilhaCompleta(env) {
   const meses = [];
   for (let m = primeiro; m <= ultimo && meses.length < 48; m = proxMes(m)) meses.push(m);
 
+  const escolhas = await escolhasFaturas(db, meses);
   const porMes = meses.map((m) => {
     const Lm = L.filter((l) => mesDe(l) === m);
-    const Cm = C.map((c) => ({ ...c, _mes: m, _compras: comprasCartao.filter((l) => l.cartao_id === c.id) }));
+    const Cm = C.map((c) => ({ ...c, _mes: m, _compras: comprasCartao.filter((l) => l.cartao_id === c.id), _usarBanco: escolhas[`${c.id}|${m}`] === 'banco' }));
     return { L: Lm, r: resumir(env, Lm, fixasDoMes(Ftodas, m), Cm, cats) };
   });
 

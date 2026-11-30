@@ -322,13 +322,17 @@
         <button type="button" id="conf-prox" aria-label="Próxima fatura">›</button>
       </div>
       <div class="conf-comp">
-        <div class="conf-box"><span>Sistema</span><b id="conf-sistema"></b><small id="conf-sistema-sub"></small></div>
-        <div class="conf-box"><span>Banco</span><b id="conf-banco"></b><small id="conf-banco-sub"></small></div>
+        <div class="conf-box" data-usar="sistema"><span>Sistema</span><b id="conf-sistema"></b><small id="conf-sistema-sub"></small></div>
+        <div class="conf-box" data-usar="banco"><span>Banco</span><b id="conf-banco"></b><small id="conf-banco-sub"></small></div>
+      </div>
+      <div class="conf-usar-rot">Valor que entra nos totais</div>
+      <div class="segmento" id="conf-usar">
+        <label><input type="radio" name="conf-usar" value="sistema"><span>Sistema</span></label>
+        <label><input type="radio" name="conf-usar" value="banco"><span>Banco</span></label>
       </div>
       <p class="conf-dif" id="conf-dif"></p>
       <div class="conf-acoes">
         <button type="button" class="btn" id="conf-informar">Informar valor do banco</button>
-        <button type="button" class="btn" id="conf-confirmar" hidden>Usar valor do boleto</button>
         <button type="button" class="btn" id="conf-add">+ Compra que faltou</button>
       </div>
       <div class="conf-nova" id="conf-nova" hidden>

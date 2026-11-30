@@ -146,7 +146,13 @@ export async function carregarMes(env, mes) {
       .bind(CAT_CARTAO, `${mesAnterior(mesAnterior(mes))}-01`, `${proxMes(proxMes(mes))}-01`),
   ]);
   const cats = await carregarCategorias(db);
-  const C = cartoes.results.map((c) => ({ ...c, _compras: comprasCartao.results.filter((l) => l.cartao_id === c.id), _mes: mes }));
+  const escolhas = await escolhasFaturas(db, [mes]);
+  const C = cartoes.results.map((c) => ({
+    ...c,
+    _compras: comprasCartao.results.filter((l) => l.cartao_id === c.id),
+    _mes: mes,
+    _usarBanco: escolhas[`${c.id}|${mes}`] === 'banco',
+  }));
   return { L: lancs.results, F: fixas.results, C, cats };
 }
 
@@ -162,6 +168,20 @@ export function estabelecimentoDe(l) {
 
 /** Forma de pagamento na visão de contas variáveis: nome do cartão, Pix, Débito... */
 export const formaDe = (l) => l.cartao || l.pagamento || 'Sem forma';
+
+/** Escolhas "sistema"/"banco" das faturas dos meses: { 'cartaoId|AAAA-MM': 'banco' } (padrão: sistema). */
+export async function escolhasFaturas(db, meses) {
+  if (!meses.length) return {};
+  try {
+    const { results } = await db
+      .prepare(`SELECT * FROM faturas_escolha WHERE mes IN (${meses.map(() => '?').join(',')})`)
+      .bind(...meses)
+      .all();
+    return Object.fromEntries(results.map((r) => [`${r.cartao_id}|${r.mes}`, r.usar]));
+  } catch {
+    return {};
+  }
+}
 
 /** Situação de cada cartão no mês: compras do mês x fatura dessas compras. */
 export function resumirCartoes(L, C) {
@@ -203,8 +223,9 @@ export function resumirCartoes(L, C) {
       fatura,
       fatura_paga: faturas.length > 0 && faturas.every((f) => f.pago),
       fatura_quem: faturas[0]?.quem || '',
-      // parte da fatura que não foi lançada compra a compra (entra no total)
-      nao_detalhado: fatura === null ? 0 : Math.max(0, fatura - base),
+      // valor do banco escolhido para esta fatura? então a parte não lançada compra a compra entra no total
+      usar_banco: Boolean(c._usarBanco),
+      nao_detalhado: fatura === null || !c._usarBanco ? 0 : Math.max(0, fatura - base),
       // compras lançadas passaram da fatura: alguma pode estar no período errado
       excesso: fatura === null ? 0 : Math.max(0, base - fatura),
       por_categoria: Object.entries(porCat)
