@@ -296,7 +296,9 @@ export function rosca(box, legenda, categorias, ordem, { aoAbrirCartoes, control
       .map((c) => {
         const on = !desligadas.has(c.categoria);
         return `<li data-cat="${esc(c.categoria)}" class="${on ? '' : 'off'}${foco === c.categoria ? ' ativo' : ''}">
-          <i class="bol ${corDe(c)} chk" aria-hidden="true"></i><span>${esc(c.categoria)}${c.cartoes ? ' <button type="button" class="g-ver" data-ver>faturas ›</button>' : ''}</span>
+          <i class="bol ${corDe(c)} chk" aria-hidden="true"></i><span>${esc(c.categoria)}${c.cartoes ? ' <button type="button" class="g-ver" data-ver>faturas ›</button>' : ''}${
+            c.formas?.length ? `<small class="g-formas">${c.formas.map((f) => `${esc(f.forma)} ${reais(f.total)}`).join(' · ')}</small>` : ''
+          }</span>
           <b>${reais(c.total)}</b><small class="pct">${on ? pct(c.total, tot) + '%' : '—'}</small></li>`;
       })
       .join('');

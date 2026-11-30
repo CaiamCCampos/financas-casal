@@ -143,7 +143,18 @@ async function painel(env, mes, modo = 'compra') {
       // variáveis do mês anterior até o mesmo dia (comparação justa no meio do mês)
       variaveis_ate_dia: ultimoDia ? acumular(diasAnt)[Math.min(ultimoDia, diasAnt.length) - 1] || 0 : 0,
     },
-    categorias: pag ? pag.categorias : r.por_categoria.filter((c) => c.total > 0).sort((a, b) => b.total - a.total),
+    categorias: pag
+      ? pag.categorias
+      : r.por_categoria
+          .filter((c) => c.total > 0)
+          .sort((a, b) => b.total - a.total)
+          .map((c) => {
+            // por compra: com que meios foi pago (cartão, Pix, débito...) + a parte de conta fixa
+            const v = r.variaveis.find((x) => x.categoria === c.categoria);
+            const formas = [...(v?.por_forma || [])];
+            if (c.fixas) formas.push({ forma: 'Conta fixa', total: c.fixas });
+            return { ...c, formas: formas.sort((a, b) => b.total - a.total) };
+          }),
     dias: diasAtual,
     acumulado: { atual: acumular(diasAtual), anterior: acumular(diasAnt) },
     historico,
