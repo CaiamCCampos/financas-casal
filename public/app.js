@@ -824,11 +824,27 @@ function editarBoleto(b) {
   f.cartao_id.innerHTML = c.cartoes.map((x) => `<option value="${x.id}"${x.id === b?.cartao_id ? ' selected' : ''}>${esc(x.nome)}</option>`).join('');
   opcoes(f.categoria, c.categorias, b?.categoria || 'Outros');
   opcoes(f.quem, c.pessoas, b?.quem || estado.quem);
+  // ao escolher o cartão da fatura, puxa o dia de vencimento cadastrado nele
+  const puxarVencimento = (forcar) => {
+    if (f.tipo.value !== 'fatura' || (f.vencimento.value && !forcar)) return;
+    const cartao = c.cartoes.find((x) => x.id === Number(f.cartao_id.value));
+    if (!cartao?.dia_vencimento) return;
+    const [a, m, d] = hojeIso().split('-').map(Number);
+    const montar = (ano, mes) => {
+      const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+      return `${ano}-${String(mes).padStart(2, '0')}-${String(Math.min(cartao.dia_vencimento, ultimo)).padStart(2, '0')}`;
+    };
+    let v = montar(a, m);
+    if (Number(v.slice(8)) < d) v = m === 12 ? montar(a + 1, 1) : montar(a, m + 1);
+    f.vencimento.value = v;
+  };
   const trocar = () => {
     $('.bol-cartao', f).hidden = f.tipo.value !== 'fatura';
     $('.bol-categoria', f).hidden = f.tipo.value === 'fatura';
+    puxarVencimento(false);
   };
   f.tipo.onchange = trocar;
+  f.cartao_id.onchange = () => puxarVencimento(true);
   trocar();
   $('#boleto-excluir').hidden = !b;
   dlg.onclose = async () => {

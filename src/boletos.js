@@ -13,6 +13,18 @@ const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : 'sem data');
 
+/** Próxima data (hoje ou depois) com esse dia do mês. Dia 31 em mês curto vira o último dia. */
+export function proximoDia(dia, base = hoje()) {
+  const [a, m, d] = base.split('-').map(Number);
+  const montar = (ano, mes) => {
+    const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+    return `${ano}-${String(mes).padStart(2, '0')}-${String(Math.min(dia, ultimo)).padStart(2, '0')}`;
+  };
+  const este = montar(a, m);
+  if (Number(este.slice(8)) >= d) return este;
+  return m === 12 ? montar(a + 1, 1) : montar(a, m + 1);
+}
+
 const SQL = `SELECT b.*, c.nome AS cartao FROM boletos b LEFT JOIN cartoes c ON c.id = b.cartao_id`;
 
 export async function listarBoletos(env, status) {
@@ -46,12 +58,18 @@ async function normalizar(env, b) {
     cartaoId = Number(b.cartao_id) > 0 ? Number(b.cartao_id) : b.cartao ? await resolverCartao(env.DB, b.cartao) : null;
     if (!cartaoId) erro(400, b.cartao ? `O cartão "${b.cartao}" não está cadastrado.` : 'Escolha o cartão da fatura');
   }
+  // fatura sem vencimento informado: usa o dia de vencimento cadastrado no cartão (próxima data)
+  let venc = vencimento;
+  if (tipo === 'fatura' && !venc && cartaoId) {
+    const c = await env.DB.prepare('SELECT dia_vencimento FROM cartoes WHERE id=?1').bind(cartaoId).first();
+    if (c?.dia_vencimento) venc = proximoDia(c.dia_vencimento);
+  }
   const cats = await carregarCategorias(env.DB);
   const categoria = tipo === 'fatura' ? CAT_CARTAO : cats.gasto.includes(b.categoria) ? b.categoria : 'Outros';
   return {
     descricao: textoCurto(b.descricao, 80),
     valor,
-    vencimento,
+    vencimento: venc,
     tipo,
     cartaoId,
     categoria,
