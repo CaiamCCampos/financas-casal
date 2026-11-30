@@ -226,82 +226,113 @@ function coresPorCategoria(itens, ordem) {
   return cor;
 }
 
-export function rosca(box, legenda, categorias, ordem) {
-  box.innerHTML = '';
-  // sempre do maior para o menor, inclusive categorias novas
+// filtro da rosca: categorias desligadas (fica guardado enquanto o app está aberto)
+const desligadas = new Set();
+
+/**
+ * Rosca por categoria com filtro: cada linha da legenda liga/desliga a categoria;
+ * "Todas"/"Nenhuma" de uma vez. A fatia "Cartões" (modo pagamento) abre as faturas.
+ */
+export function rosca(box, legenda, categorias, ordem, { aoAbrirCartoes, controles } = {}) {
   categorias = [...categorias].sort((a, b) => b.total - a.total);
-  const total = categorias.reduce((t, c) => t + c.total, 0);
-  // até 7 cores; as menores (8ª em diante) ficam numa fatia cinza "Demais" (nunca uma 9ª cor),
-  // mas continuam listadas uma a uma, na ordem, na legenda
+  // cores fixas por categoria (as 7 maiores; o resto em cinza) — não mudam quando filtra
   const coloridas = categorias.length > 8 ? categorias.slice(0, 7) : categorias;
-  const resto = categorias.slice(coloridas.length);
-  const itens = [...coloridas];
-  if (resto.length) itens.push({ categoria: 'Demais', total: resto.reduce((t, c) => t + c.total, 0), demais: resto, neutro: true });
   const cor = coresPorCategoria(coloridas, ordem);
-  cor.Demais = 'neutro';
+  const corDe = (c) => (cor[c.categoria] ? `s${cor[c.categoria]}` : 'neutro');
+
   const S = 200;
   const R = 76;
   const esp = 22;
+  const C = 2 * Math.PI * R;
+  box.innerHTML = '';
   const svg = el('svg', { viewBox: `0 0 ${S} ${S}`, class: 'g-svg g-rosca', role: 'img', 'aria-label': 'Gastos por categoria' }, box);
   el('circle', { cx: S / 2, cy: S / 2, r: R, class: 'g-rosca-fundo', 'stroke-width': esp }, svg);
-  const C = 2 * Math.PI * R;
-  const gap = itens.length > 1 ? 2 : 0; // 2px de respiro entre fatias
-  let acc = 0;
-  const fatias = itens.map((it, i) => {
-    const frac = total ? it.total / total : 0;
-    const comp = Math.max(0, frac * C - gap);
-    const c = el(
+  // uma fatia por categoria (as cinzas também: cada uma é sua própria fatia)
+  const fatias = categorias.map((c) => {
+    const f = el(
       'circle',
       {
-        cx: S / 2,
-        cy: S / 2,
-        r: R,
-        class: `g-fatia ${it.neutro ? 'neutro' : `s${cor[it.categoria]}`} g-alvo`,
-        'stroke-width': esp,
-        'stroke-dasharray': `0 ${C}`,
-        'stroke-dashoffset': -acc,
-        transform: `rotate(-90 ${S / 2} ${S / 2})`,
+        cx: S / 2, cy: S / 2, r: R, class: `g-fatia ${corDe(c)} g-alvo`, 'stroke-width': esp,
+        'stroke-dasharray': `0 ${C}`, 'stroke-dashoffset': 0, transform: `rotate(-90 ${S / 2} ${S / 2})`,
       },
       svg
     );
-    c.dataset.alvo = `${comp} ${C - comp}`;
-    acc += frac * C;
-    c.addEventListener('pointerdown', () => selecionar(i));
-    c.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && selecionar(i));
-    return c;
+    f.addEventListener('pointerdown', () => destacar(c.categoria));
+    f.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && destacar(c.categoria));
+    return f;
   });
   const centro = el('g', { class: 'g-centro' }, svg);
   const tTit = el('text', { x: S / 2, y: S / 2 - 8, class: 'g-centro-tit' }, centro);
   const tVal = el('text', { x: S / 2, y: S / 2 + 16, class: 'g-centro-val' }, centro);
-  let sel = -1;
-  function selecionar(i) {
-    sel = sel === i ? -1 : i;
-    fatias.forEach((f, j) => f.classList.toggle('apagado', sel !== -1 && j !== sel));
-    [...legenda.children].forEach((li) => li.classList.toggle('ativo', Number(li.dataset.i) === sel));
-    if (sel === -1) {
-      tTit.textContent = 'Total';
-      tVal.textContent = reais(total);
+
+  let foco = null;
+  const ativos = () => categorias.filter((c) => !desligadas.has(c.categoria));
+  const totalAtivo = () => ativos().reduce((t, c) => t + c.total, 0);
+  const pct = (v, tot) => (tot ? Math.max(v ? 1 : 0, Math.round((v / tot) * 100)) : 0);
+
+  function desenhar() {
+    const tot = totalAtivo();
+    const visiveis = ativos();
+    const gap = visiveis.length > 1 ? 2 : 0;
+    let acc = 0;
+    categorias.forEach((c, i) => {
+      const on = !desligadas.has(c.categoria);
+      const frac = on && tot ? c.total / tot : 0;
+      const comp = Math.max(0, frac * C - (frac ? gap : 0));
+      fatias[i].setAttribute('stroke-dasharray', `${comp} ${C - comp}`);
+      fatias[i].setAttribute('stroke-dashoffset', -acc);
+      fatias[i].classList.toggle('apagado', Boolean(foco) && foco !== c.categoria);
+      acc += frac * C;
+    });
+    const sel = foco && categorias.find((c) => c.categoria === foco && !desligadas.has(c.categoria));
+    if (sel) {
+      tTit.textContent = `${sel.categoria} · ${pct(sel.total, tot)}%`;
+      tVal.textContent = reais(sel.total);
     } else {
-      const it = itens[sel];
-      tTit.textContent = `${it.categoria} · ${pct(it.total)}%`;
-      tVal.textContent = reais(it.total);
+      tTit.textContent = visiveis.length === categorias.length ? 'Total' : visiveis.length ? 'Selecionadas' : 'Nada selecionado';
+      tVal.textContent = reais(tot);
     }
+    legenda.innerHTML = categorias
+      .map((c) => {
+        const on = !desligadas.has(c.categoria);
+        return `<li data-cat="${esc(c.categoria)}" class="${on ? '' : 'off'}${foco === c.categoria ? ' ativo' : ''}">
+          <i class="bol ${corDe(c)} chk" aria-hidden="true"></i><span>${esc(c.categoria)}${c.cartoes ? ' <button type="button" class="g-ver" data-ver>faturas ›</button>' : ''}</span>
+          <b>${reais(c.total)}</b><small class="pct">${on ? pct(c.total, tot) + '%' : '—'}</small></li>`;
+      })
+      .join('');
+    if (controles) controles.querySelector('[data-todas]').disabled = !desligadas.size;
   }
-  // legenda: todas as categorias, uma por linha, do maior para o menor
-  const pct = (v) => (total ? Math.max(v ? 1 : 0, Math.round((v / total) * 100)) : 0);
-  legenda.innerHTML = categorias
-    .map((c, j) => {
-      const i = j < coloridas.length ? j : itens.length - 1;
-      const bol = j < coloridas.length ? `s${cor[c.categoria]}` : 'neutro';
-      return `<li data-i="${i}"><i class="bol ${bol}"></i><span>${esc(c.categoria)}</span><b>${reais(c.total)}</b><small class="pct">${pct(c.total)}%</small></li>`;
-    })
-    .join('');
+
+  function destacar(nome) {
+    foco = foco === nome ? null : nome;
+    desenhar();
+  }
+
   legenda.onclick = (e) => {
-    const li = e.target.closest('[data-i]');
-    if (li) selecionar(Number(li.dataset.i));
+    if (e.target.closest('[data-ver]')) return aoAbrirCartoes?.();
+    const li = e.target.closest('[data-cat]');
+    if (!li) return;
+    const nome = li.dataset.cat;
+    if (desligadas.has(nome)) desligadas.delete(nome);
+    else desligadas.add(nome);
+    if (foco === nome) foco = null;
+    desenhar();
   };
-  selecionar(-1); // começa mostrando o total
-  depois(() => fatias.forEach((f) => f.setAttribute('stroke-dasharray', f.dataset.alvo)));
+  if (controles) {
+    controles.onclick = (e) => {
+      if (e.target.closest('[data-todas]')) desligadas.clear();
+      else if (e.target.closest('[data-nenhuma]')) categorias.forEach((c) => desligadas.add(c.categoria));
+      else return;
+      foco = null;
+      desenhar();
+    };
+  }
+  // desenha a legenda já, e anima as fatias a partir do zero
+  desenhar();
+  if (!semMovimento()) {
+    fatias.forEach((f) => f.setAttribute('stroke-dasharray', `0 ${C}`));
+    depois(desenhar);
+  }
 }
 
 // ---------- colunas agrupadas: últimos 6 meses ----------

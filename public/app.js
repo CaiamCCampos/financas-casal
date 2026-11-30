@@ -517,12 +517,37 @@ function editarLanc(l) {
 // ---------- resumo ----------
 let resumoAtual = null;
 
+// modo do Resumo: "pagamento" (faturas no mês do vencimento) ou "compra" (no mês da compra)
+estado.modo = guardar.ler('modo') || 'pagamento';
+$(`#g-modo input[value=${estado.modo}]`).checked = true;
+$('#g-modo').addEventListener('change', (e) => {
+  estado.modo = e.target.value;
+  guardar.gravar('modo', estado.modo);
+  carregarResumo().catch((err) => aviso(err.message));
+});
+
 async function carregarResumo() {
-  const [r, g] = await Promise.all([api(`/api/resumo?mes=${estado.mes}`), api(`/api/painel?mes=${estado.mes}`)]);
+  const [r, g] = await Promise.all([api(`/api/resumo?mes=${estado.mes}`), api(`/api/painel?mes=${estado.mes}&modo=${estado.modo}`)]);
   resumoAtual = r;
   renderVariaveis(r);
   renderCartoes(r);
   desenharPainel(r, g);
+}
+
+function abrirFaturas(g) {
+  const total = g.faturas.reduce((t, f) => t + f.valor, 0);
+  $('#faturas-sub').textContent = `${nomeMes(g.mes)} · ${reais(total)} em faturas que vencem no mês`;
+  const selo = { paga: '<small class="selo ok">paga</small>', 'a pagar': '<small class="selo atencao">a pagar</small>', prevista: '<small class="selo">prevista</small>' };
+  $('#faturas-lista').innerHTML = g.faturas
+    .map(
+      (f) => `<li><div class="info"><strong>${esc(f.cartao)}</strong>
+        <small>${f.vence ? `vence ${dataBR(f.vence)} · ` : ''}${f.qtd ? `${f.qtd} compra${f.qtd > 1 ? 's' : ''} lançada${f.qtd > 1 ? 's' : ''} (${reais(f.compras)})` : 'sem compras lançadas'}</small>
+        ${selo[f.situacao] || ''}
+        ${f.por_categoria.length ? `<small class="g-fat-cats">${f.por_categoria.slice(0, 4).map((c) => `${esc(c.categoria)} ${reais(c.total)}`).join(' · ')}</small>` : ''}</div>
+        <span class="valor">${reais(f.valor)}</span></li>`
+    )
+    .join('');
+  $('#dlg-faturas').showModal();
 }
 
 function delta(no, atual, anterior, { menorEhMelhor }) {
@@ -554,7 +579,15 @@ function desenharPainel(r, g) {
   G.diasLista($('#g-dias'), g.dias, { ultimoDia: g.ultimo_dia, mes: g.mes, lancs: lancamentosMes });
 
   // categorias
-  if (g.categorias.length) G.rosca($('#g-rosca'), $('#g-rosca-leg'), g.categorias, [...estado.config.categorias, 'Cartão (não detalhado)']);
+  $('#g-modo-dica').textContent =
+    g.modo === 'pagamento'
+      ? `Quanto sai da conta no mês: cartões entram como fatura, no vencimento${g.a_pagar ? ` · ${reais(g.a_pagar)} ainda a pagar` : ''}.`
+      : 'Quanto foi gasto no mês: cada compra entra na data em que foi feita.';
+  if (g.categorias.length)
+    G.rosca($('#g-rosca'), $('#g-rosca-leg'), g.categorias, ['Cartões', ...estado.config.categorias, 'Cartão (não detalhado)'], {
+      controles: $('#g-rosca-ctl'),
+      aoAbrirCartoes: () => abrirFaturas(g),
+    });
   else {
     $('#g-rosca').innerHTML = '<p class="g-vazio">Sem gastos neste mês.</p>';
     $('#g-rosca-leg').innerHTML = '';

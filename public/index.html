@@ -82,6 +82,11 @@
       <!-- RESUMO -->
       <section class="aba" id="aba-resumo" hidden>
         <button type="button" class="bol-alerta" id="bol-alerta" hidden></button>
+        <div class="segmento g-modo" id="g-modo">
+          <label><input type="radio" name="g-modo" value="pagamento"><span>Por pagamento</span></label>
+          <label><input type="radio" name="g-modo" value="compra"><span>Por compra</span></label>
+        </div>
+        <p class="g-modo-dica" id="g-modo-dica"></p>
         <div class="g-hero">
           <span class="g-hero-rot">Saldo do mês</span>
           <strong id="k-saldo" class="g-hero-val">R$ 0,00</strong>
@@ -98,9 +103,13 @@
         </div>
 
         <div class="g-card">
-          <div class="g-cab"><h2>Por categoria</h2><small>toque numa fatia</small></div>
+          <div class="g-cab"><h2>Por categoria</h2><small>toque para ligar/desligar</small></div>
           <div class="g-rosca-box">
             <div class="g-area" id="g-rosca"></div>
+          </div>
+          <div class="g-filtro" id="g-rosca-ctl">
+            <button type="button" data-todas>Todas</button>
+            <button type="button" data-nenhuma>Nenhuma</button>
           </div>
           <ul class="g-legenda-lista" id="g-rosca-leg"></ul>
         </div>
@@ -294,6 +303,16 @@
       </div>
       <p class="dica">Renomear muda também os lançamentos antigos. Remover tira da lista, mas o histórico continua nos relatórios.</p>
       <div class="acoes"><button class="btn" value="ok" type="submit">Fechar</button></div>
+    </form>
+  </dialog>
+
+  <!-- Faturas do mês (modo pagamento) -->
+  <dialog id="dlg-faturas">
+    <form method="dialog">
+      <h3>Cartões</h3>
+      <p class="dica" id="faturas-sub"></p>
+      <ul class="lista mini g-faturas" id="faturas-lista"></ul>
+      <div class="acoes"><button class="btn primario" value="ok" type="submit">Fechar</button></div>
     </form>
   </dialog>
 

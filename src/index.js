@@ -3,6 +3,7 @@ import { extrair } from './ia.js';
 import { ErroHttp, erro, pinConfere } from './erros.js';
 import { paraCentavos, textoCurto, prepararLancamento, salvarLancamentos } from './lancamentos.js';
 import { webhook as telegramWebhook, conectar as telegramConectar, status as telegramStatus } from './telegram.js';
+import { resumirPagamento } from './pagamento.js';
 import { receberDoAtalho, registrar as registrarAtalho } from './atalho.js';
 import { marcarContasFixas, separarContasFixas } from './fixas.js';
 import { listarBoletos, resumoAbertos, criarBoleto, editarBoleto, ignorarBoleto, pagarBoleto, reabrirBoleto } from './boletos.js';
@@ -75,7 +76,7 @@ function normalizarFixa(b, cats) {
  * Painel do Resumo: tudo que os gráficos precisam numa chamada.
  * Os totais seguem as mesmas regras do resumo (sem dupla contagem).
  */
-async function painel(env, mes) {
+async function painel(env, mes, modo = 'compra') {
   const hojeIso = hoje();
   const meses = [];
   for (let m = mes, i = 0; i < 6; i++, m = mesAnterior(m)) meses.unshift(m);
@@ -112,24 +113,39 @@ async function painel(env, mes) {
 
   const r = atual.r;
   const rA = ant.r;
+
+  // por pagamento: totais, categorias e histórico pelo mês em que o dinheiro sai (faturas no vencimento)
+  let pag = null;
+  let historico = resumos.map((x) => ({ mes: x.m, receitas: x.r.receitas, despesas: x.r.despesas }));
+  let anterior = { receitas: rA.receitas, despesas: rA.despesas, saldo: rA.saldo };
+  if (modo === 'pagamento') {
+    const porMes = [];
+    for (const m of meses) porMes.push({ m, p: await resumirPagamento(env, m) });
+    pag = porMes[porMes.length - 1].p;
+    const pA = porMes[porMes.length - 2].p;
+    historico = porMes.map((x) => ({ mes: x.m, receitas: x.p.receitas, despesas: x.p.despesas }));
+    anterior = { receitas: pA.receitas, despesas: pA.despesas, saldo: pA.saldo };
+  }
+
   return {
+    modo,
+    faturas: pag ? pag.faturas : [],
+    a_pagar: pag ? pag.a_pagar : 0,
     boletos: await resumoAbertos(env),
     mes,
     hoje: hojeIso,
     ultimo_dia: ultimoDia,
-    totais: { receitas: r.receitas, despesas: r.despesas, saldo: r.saldo, variaveis: r.gastos_variaveis, fixas: r.contas_fixas, fixas_pagas: r.contas_fixas_pagas, nao_detalhado: r.nao_detalhado },
+    totais: { receitas: pag ? pag.receitas : r.receitas, despesas: pag ? pag.despesas : r.despesas, saldo: pag ? pag.saldo : r.saldo, variaveis: r.gastos_variaveis, fixas: r.contas_fixas, fixas_pagas: r.contas_fixas_pagas, nao_detalhado: r.nao_detalhado },
     anterior: {
       mes: ant.m,
-      receitas: rA.receitas,
-      despesas: rA.despesas,
-      saldo: rA.saldo,
+      ...anterior,
       // variáveis do mês anterior até o mesmo dia (comparação justa no meio do mês)
       variaveis_ate_dia: ultimoDia ? acumular(diasAnt)[Math.min(ultimoDia, diasAnt.length) - 1] || 0 : 0,
     },
-    categorias: r.por_categoria.filter((c) => c.total > 0).sort((a, b) => b.total - a.total),
+    categorias: pag ? pag.categorias : r.por_categoria.filter((c) => c.total > 0).sort((a, b) => b.total - a.total),
     dias: diasAtual,
     acumulado: { atual: acumular(diasAtual), anterior: acumular(diasAnt) },
-    historico: resumos.map((x) => ({ mes: x.m, receitas: x.r.receitas, despesas: x.r.despesas })),
+    historico,
     estabelecimentos: Object.values(lojas).sort((a, b) => b.total - a.total).slice(0, 5),
     cartoes: r.cartoes
       .filter((c) => c.fatura_atual || c.fatura_proxima || c.compras)
@@ -220,7 +236,7 @@ async function api(req, env, url) {
   }
 
   if (pathname === '/api/painel' && metodo === 'GET') {
-    return json(await painel(env, mesValido(searchParams.get('mes'))));
+    return json(await painel(env, mesValido(searchParams.get('mes')), searchParams.get('modo') === 'pagamento' ? 'pagamento' : 'compra'));
   }
   if (pathname === '/api/resumo' && metodo === 'GET') {
     return json(await resumo(env, mesValido(searchParams.get('mes'))));

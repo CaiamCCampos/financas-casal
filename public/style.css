@@ -445,3 +445,18 @@ dialog h3 { margin: 0 0 4px; }
 .bol-alerta span { flex: 1; min-width: 0; }
 .bol-alerta i { font-style: normal; color: var(--suave); font-size: 1.3rem; }
 .bol-alerta.urgente { border-color: var(--gasto); background: color-mix(in srgb, var(--gasto) 10%, var(--cartao)); }
+
+/* modo do resumo + filtro da rosca */
+.g-modo { margin-bottom: 6px; }
+.g-modo-dica { margin: 0 4px 10px; color: var(--suave); font-size: .8rem; }
+.g-filtro { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+.g-filtro button { border: 1px solid var(--linha); background: var(--fundo); color: var(--texto); border-radius: 99px; padding: 5px 14px; font-size: .8rem; font-weight: 600; cursor: pointer; transition: opacity .2s; }
+.g-filtro button:disabled { opacity: .4; cursor: default; }
+.g-legenda-lista li { transition: background .2s, opacity .25s; }
+.g-legenda-lista li.off { opacity: .45; }
+.g-legenda-lista li.off .bol.chk { background: transparent !important; box-shadow: inset 0 0 0 2px var(--neutro); }
+.g-legenda-lista .bol.chk { transition: background .2s; }
+.g-ver { border: 0; background: none; color: var(--marca); font-weight: 600; font-size: .78rem; padding: 0 0 0 4px; cursor: pointer; }
+.selo.ok { color: var(--receita); border-color: currentColor; }
+.g-fat-cats { display: block; color: var(--suave); font-size: .72rem; margin-top: 2px; }
+.g-faturas .info .selo { margin: 3px 0 0; }
